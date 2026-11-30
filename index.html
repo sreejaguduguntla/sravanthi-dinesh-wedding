@@ -1949,7 +1949,7 @@ body {
         <div class="poll-bar-wrap">
           <div class="poll-bar bride-bar" id="bar-bride"></div>
         </div>
-        <div class="poll-pct" id="pct-bride">0%</div>
+        <div class="poll-pct" id="pct-bride">0 votes</div>
       </div>
 
       <div class="poll-vs">VS</div>
@@ -1961,7 +1961,7 @@ body {
         <div class="poll-bar-wrap">
           <div class="poll-bar groom-bar" id="bar-groom"></div>
         </div>
-        <div class="poll-pct" id="pct-groom">0%</div>
+        <div class="poll-pct" id="pct-groom">0 votes</div>
       </div>
     </div>
 
@@ -2538,8 +2538,8 @@ function initScrollReveal() {
     var gPct = total ? Math.round((groom || 0) / total * 100) : 50;
     document.getElementById('bar-bride').style.width = bPct + '%';
     document.getElementById('bar-groom').style.width = gPct + '%';
-    document.getElementById('pct-bride').textContent = bPct + '%';
-    document.getElementById('pct-groom').textContent = gPct + '%';
+    document.getElementById('pct-bride').textContent = (bride || 0) + ' vote' + ((bride || 0) !== 1 ? 's' : '');
+    document.getElementById('pct-groom').textContent = (groom || 0) + ' vote' + ((groom || 0) !== 1 ? 's' : '');
     document.getElementById('poll-total').textContent = total > 0
       ? total + ' vote' + (total > 1 ? 's' : '') + ' so far! 🎉'
       : 'Be the first to vote! 🎉';
