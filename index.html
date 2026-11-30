@@ -2494,46 +2494,63 @@ function initScrollReveal() {
   document.querySelectorAll('.reveal').forEach(function(el) { io.observe(el); });
 }
 
-/* ---- TEAM POLL ---- */
+/* ---- TEAM POLL (MongoDB Atlas) ---- */
 (function() {
-  var votes = JSON.parse(localStorage.getItem('weddingPoll') || '{"bride":0,"groom":0}');
-  updatePollUI();
+  var VOTED_KEY = 'weddingVoted';
 
+  // Load current counts from API on page load
+  function fetchVotes() {
+    fetch('/api/vote')
+      .then(function(r) { return r.json(); })
+      .then(function(data) { updatePollUI(data.bride, data.groom); })
+      .catch(function() {});
+  }
+
+  // Cast a vote via API
   window.vote = function(side) {
-    var already = localStorage.getItem('weddingVoted');
-    if (already) {
-      // allow switching vote
-      var prev = already;
-      votes[prev] = Math.max(0, votes[prev] - 1);
-    }
-    votes[side]++;
-    localStorage.setItem('weddingVoted', side);
-    localStorage.setItem('weddingPoll', JSON.stringify(votes));
-    updatePollUI();
-    // celebrate
+    var prev = localStorage.getItem(VOTED_KEY);
+    if (prev === side) return; // already voted same side
+
+    // Optimistic confetti immediately
     var colors = side === 'bride' ? ['#9B1230','#FFB6C1','#C09030'] : ['#2535A0','#B6C6FF','#C09030'];
     if (typeof confetti !== 'undefined') {
       confetti({ particleCount: 60, spread: 60, colors: colors, origin: { y: 0.6 } });
     }
+    document.querySelectorAll('.poll-card').forEach(function(c) { c.classList.remove('voted'); });
     document.getElementById('poll-' + side).classList.add('voted');
+
+    localStorage.setItem(VOTED_KEY, side);
+
+    // Send to MongoDB via API
+    fetch('/api/vote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ side: side, prev: prev || null })
+    })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { updatePollUI(data.bride, data.groom); })
+      .catch(function() {});
   };
 
-  function updatePollUI() {
-    var total = votes.bride + votes.groom;
-    var bPct = total ? Math.round(votes.bride / total * 100) : 50;
-    var gPct = total ? Math.round(votes.groom / total * 100) : 50;
+  function updatePollUI(bride, groom) {
+    var total = (bride || 0) + (groom || 0);
+    var bPct = total ? Math.round((bride || 0) / total * 100) : 50;
+    var gPct = total ? Math.round((groom || 0) / total * 100) : 50;
     document.getElementById('bar-bride').style.width = bPct + '%';
     document.getElementById('bar-groom').style.width = gPct + '%';
     document.getElementById('pct-bride').textContent = bPct + '%';
     document.getElementById('pct-groom').textContent = gPct + '%';
-    if (total > 0) {
-      document.getElementById('poll-total').textContent = total + ' vote' + (total > 1 ? 's' : '') + ' so far! 🎉';
-    }
-    var voted = localStorage.getItem('weddingVoted');
+    document.getElementById('poll-total').textContent = total > 0
+      ? total + ' vote' + (total > 1 ? 's' : '') + ' so far! 🎉'
+      : 'Be the first to vote! 🎉';
+    var voted = localStorage.getItem(VOTED_KEY);
     if (voted) {
       document.getElementById('poll-' + voted).classList.add('voted');
     }
   }
+
+  // Initial load
+  fetchVotes();
 })();
 
 </script>
