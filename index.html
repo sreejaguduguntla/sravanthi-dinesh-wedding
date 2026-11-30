@@ -2533,13 +2533,15 @@ function initScrollReveal() {
   };
 
   function updatePollUI(bride, groom) {
-    var total = (bride || 0) + (groom || 0);
-    var bPct = total ? Math.round((bride || 0) / total * 100) : 50;
-    var gPct = total ? Math.round((groom || 0) / total * 100) : 50;
+    bride = Math.max(0, bride || 0);
+    groom = Math.max(0, groom || 0);
+    var total = bride + groom;
+    var bPct = total ? Math.round(bride / total * 100) : 50;
+    var gPct = total ? Math.round(groom / total * 100) : 50;
     document.getElementById('bar-bride').style.width = bPct + '%';
     document.getElementById('bar-groom').style.width = gPct + '%';
-    document.getElementById('pct-bride').textContent = (bride || 0) + ' vote' + ((bride || 0) !== 1 ? 's' : '');
-    document.getElementById('pct-groom').textContent = (groom || 0) + ' vote' + ((groom || 0) !== 1 ? 's' : '');
+    document.getElementById('pct-bride').textContent = bride + ' vote' + (bride !== 1 ? 's' : '');
+    document.getElementById('pct-groom').textContent = groom + ' vote' + (groom !== 1 ? 's' : '');
     document.getElementById('poll-total').textContent = total > 0
       ? total + ' vote' + (total > 1 ? 's' : '') + ' so far! 🎉'
       : 'Be the first to vote! 🎉';

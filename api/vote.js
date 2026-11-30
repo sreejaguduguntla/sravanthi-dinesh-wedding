@@ -15,8 +15,8 @@ module.exports = async function handler(req, res) {
       const resp = await fetch(`${FIREBASE_URL}/votes.json`);
       const data = await resp.json();
       return res.json({
-        bride: (data && data.bride) || 0,
-        groom: (data && data.groom) || 0
+        bride: Math.max(0, (data && data.bride) || 0),
+        groom: Math.max(0, (data && data.groom) || 0)
       });
     }
 
@@ -28,25 +28,31 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Invalid side' });
       }
 
-      // Atomic server-side increment via Firebase REST
-      const inc = { [side]: { '.sv': { 'increment': 1 } } };
+      // Read current values first
+      const readResp = await fetch(`${FIREBASE_URL}/votes.json`);
+      const current = await readResp.json();
+
+      let bride = Math.max(0, (current && current.bride) || 0);
+      let groom = Math.max(0, (current && current.groom) || 0);
+
+      // Add vote for chosen side
+      if (side === 'bride') bride += 1;
+      if (side === 'groom') groom += 1;
+
+      // Remove vote from previous side (if switching), clamped to 0
       if (prev && prev !== side && ['bride', 'groom'].includes(prev)) {
-        inc[prev] = { '.sv': { 'increment': -1 } };
+        if (prev === 'bride') bride = Math.max(0, bride - 1);
+        if (prev === 'groom') groom = Math.max(0, groom - 1);
       }
 
+      // Write back absolute values (never negative)
       await fetch(`${FIREBASE_URL}/votes.json`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inc)
+        body: JSON.stringify({ bride, groom })
       });
 
-      // Return updated totals
-      const resp = await fetch(`${FIREBASE_URL}/votes.json`);
-      const data = await resp.json();
-      return res.json({
-        bride: Math.max(0, (data && data.bride) || 0),
-        groom: Math.max(0, (data && data.groom) || 0)
-      });
+      return res.json({ bride, groom });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
