@@ -1,36 +1,23 @@
-const { MongoClient } = require('mongodb');
-
-const uri = process.env.MONGODB_URI;
+const FIREBASE_URL = process.env.FIREBASE_URL;
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  if (!uri) {
-    return res.status(500).json({ error: 'MONGODB_URI env var not set' });
+  if (!FIREBASE_URL) {
+    return res.status(500).json({ error: 'FIREBASE_URL env var not set' });
   }
 
-  let client;
   try {
-    client = new MongoClient(uri, {
-      serverSelectionTimeoutMS: 10000,
-      connectTimeoutMS: 10000,
-      socketTimeoutMS: 10000,
-    });
-    await client.connect();
-
-    const col = client.db('wedding_poll').collection('votes');
-
     if (req.method === 'GET') {
-      let doc = await col.findOne({ _id: 'poll' });
-      if (!doc) {
-        doc = { _id: 'poll', bride: 0, groom: 0 };
-        await col.insertOne(doc);
-      }
-      return res.json({ bride: doc.bride || 0, groom: doc.groom || 0 });
+      const resp = await fetch(`${FIREBASE_URL}/votes.json`);
+      const data = await resp.json();
+      return res.json({
+        bride: (data && data.bride) || 0,
+        groom: (data && data.groom) || 0
+      });
     }
 
     if (req.method === 'POST') {
@@ -41,25 +28,31 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Invalid side' });
       }
 
-      const inc = { [side]: 1 };
+      // Atomic server-side increment via Firebase REST
+      const inc = { [side]: { '.sv': { 'increment': 1 } } };
       if (prev && prev !== side && ['bride', 'groom'].includes(prev)) {
-        inc[prev] = -1;
+        inc[prev] = { '.sv': { 'increment': -1 } };
       }
 
-      await col.updateOne({ _id: 'poll' }, { $inc: inc }, { upsert: true });
-      const doc = await col.findOne({ _id: 'poll' });
+      await fetch(`${FIREBASE_URL}/votes.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(inc)
+      });
+
+      // Return updated totals
+      const resp = await fetch(`${FIREBASE_URL}/votes.json`);
+      const data = await resp.json();
       return res.json({
-        bride: Math.max(0, doc.bride || 0),
-        groom: Math.max(0, doc.groom || 0)
+        bride: Math.max(0, (data && data.bride) || 0),
+        groom: Math.max(0, (data && data.groom) || 0)
       });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
 
   } catch (err) {
-    console.error('MongoDB error:', err.message);
+    console.error(err);
     return res.status(500).json({ error: 'Server error', message: err.message });
-  } finally {
-    if (client) await client.close();
   }
 };
