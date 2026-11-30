@@ -1,24 +1,6 @@
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient } = require('mongodb');
 
 const uri = process.env.MONGODB_URI;
-let cachedClient = null;
-
-async function connectToDatabase() {
-  if (cachedClient) return cachedClient;
-  const client = new MongoClient(uri, {
-    serverApi: {
-      version: ServerApiVersion.v1,
-      strict: true,
-      deprecationErrors: true,
-    },
-    tls: true,
-    serverSelectionTimeoutMS: 10000,
-    connectTimeoutMS: 10000,
-  });
-  await client.connect();
-  cachedClient = client;
-  return client;
-}
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -27,8 +9,19 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
+  if (!uri) {
+    return res.status(500).json({ error: 'MONGODB_URI env var not set' });
+  }
+
+  let client;
   try {
-    const client = await connectToDatabase();
+    client = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 10000,
+    });
+    await client.connect();
+
     const col = client.db('wedding_poll').collection('votes');
 
     if (req.method === 'GET') {
@@ -54,7 +47,6 @@ module.exports = async function handler(req, res) {
       }
 
       await col.updateOne({ _id: 'poll' }, { $inc: inc }, { upsert: true });
-
       const doc = await col.findOne({ _id: 'poll' });
       return res.json({
         bride: Math.max(0, doc.bride || 0),
@@ -63,10 +55,11 @@ module.exports = async function handler(req, res) {
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
+
   } catch (err) {
-    console.error(err);
-    // Reset cached client on error so next request tries fresh
-    cachedClient = null;
+    console.error('MongoDB error:', err.message);
     return res.status(500).json({ error: 'Server error', message: err.message });
+  } finally {
+    if (client) await client.close();
   }
 };
